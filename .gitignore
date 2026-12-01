@@ -1,0 +1,21 @@
+# Dados pessoais: NUNCA vão para o repositório.
+Data/
+*.xlsx
+*.csv
+*.pdf
+erros.log
+
+# Gerados pelo empacotamento.
+build/
+dist/
+
+# Python e editores.
+__pycache__/
+*.pyc
+.venv/
+.vscode/
+.idea/
+.claude/
+
+# Cópia antiga local.
+_versao_anterior_*/

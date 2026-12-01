@@ -1,0 +1,70 @@
+# Gera o Controle Financeiro para Mac (.dmg) em Macs do GitHub.
+# Como usar: aba Actions > "Gerar versão para Mac" > Run workflow. Ao terminar, baixe os .dmg em "Artifacts".
+name: Gerar versão para Mac
+
+on:
+  workflow_dispatch:          # botão "Run workflow" na aba Actions
+    inputs:
+      testes:
+        description: "Rodar todos os testes automáticos (mais lento, gasta mais minutos)"
+        type: boolean
+        default: false
+  push:
+    tags: ["v*"]              # opcional: gera sozinho ao criar uma tag, por exemplo v2.0.1
+
+jobs:
+  mac:
+    name: Mac ${{ matrix.nome }}
+    runs-on: ${{ matrix.maquina }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: Apple Silicon (M1, M2, M3…)
+            maquina: macos-latest
+          - nome: Intel
+            maquina: macos-15-intel   # se o GitHub aposentar este nome, troque pelo Mac Intel da lista atual
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller pillow
+
+      - name: Testes automáticos
+        if: ${{ inputs.testes }}
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -X utf8 -m unittest discover -s tests
+
+      - name: Gerar o .app e o .dmg
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python empacotar.py
+
+      - name: Conferir se o app abre
+        run: |
+          DADOS="$RUNNER_TEMP/dados_teste"
+          mkdir -p "$DADOS"
+          CF_DATA_DIR="$DADOS" QT_QPA_PLATFORM=offscreen "dist/Controle Financeiro.app/Contents/MacOS/Controle Financeiro" &
+          PID=$!
+          sleep 20
+          if ! kill -0 $PID 2>/dev/null; then echo "O app fechou sozinho ao abrir."; exit 1; fi
+          kill $PID
+          if [ -f "$DADOS/erros.log" ]; then cat "$DADOS/erros.log"; exit 1; fi
+          test -f "$DADOS/gastos.xlsx" || { echo "O app não criou a planilha."; exit 1; }
+          echo "App abriu e criou a planilha normalmente."
+
+      - name: Guardar o .dmg para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: ControleFinanceiro-Mac-${{ runner.arch }}
+          path: dist/*.dmg
+          retention-days: 30
